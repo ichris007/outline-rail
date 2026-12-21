@@ -4,6 +4,16 @@
 
 A quiet heading rail at the edge of your editor that opens into a full outline when you need it.
 
+## Demos
+
+**Zoom expand**
+
+![Zoom expand demo](./screenshot/outline_rail_zoom.gif)
+
+**Wave preview**
+
+![Wave preview demo](./screenshot/outline_rail_wave.gif)
+
 ## Features
 
 ### Two visual styles

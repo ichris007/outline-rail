@@ -4,6 +4,16 @@
 
 贴在编辑区边缘的一列细短横线，需要时展开成完整大纲，不需要时几乎不占空间。
 
+## 效果演示
+
+**缩放展开**
+
+![缩放展开演示](./screenshot/outline_rail_zoom.gif)
+
+**波浪预览**
+
+![波浪预览演示](./screenshot/outline_rail_wave.gif)
+
 ## 功能
 
 ### 两种视觉效果
