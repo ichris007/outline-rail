@@ -73,6 +73,10 @@ npm run build
 
 构建会先做 TypeScript 类型检查，再用 esbuild 把 `src/main.ts` 和 `src/i18n.ts` 打包成 `main.js`。
 
+## 致谢
+
+本插件借鉴了 [gogoga-outline](https://github.com/jackweigogoga/gogoga-outline) 和 WorkBuddy 的「对话列表的悬停预览卡片」——导轨波浪交互与章节预览卡片的灵感来自它们，在此表示感谢！
+
 ## 许可
 
 [MIT](./LICENSE) © iChris007 (Chris)

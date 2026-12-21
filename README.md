@@ -73,6 +73,10 @@ npm run build
 
 The build runs TypeScript checking and bundles `src/main.ts` and `src/i18n.ts` into `main.js` with esbuild.
 
+## Acknowledgements
+
+Thanks to [gogoga-outline](https://github.com/jackweigogoga/gogoga-outline) by jackweigogoga, and to WorkBuddy's "conversation list hover preview cards". The wave rail and the section preview card in this plugin were inspired by them — with gratitude.
+
 ## License
 
 [MIT](./LICENSE) © iChris007 (Chris)
