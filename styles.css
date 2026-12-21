@@ -1,0 +1,478 @@
+/* Outline Rail - 侧边大纲导航 */
+
+/* 宿主 = 当前 active leaf 的编辑区；浮层相对它 absolute 定位，贴分屏窗口边缘 */
+.or-host { position: relative; }
+.or-hidden { display: none; }
+
+.or-rail {
+	position: absolute;
+	top: 50%;
+	transform: translateY(-50%);
+	width: 40px;
+	height: 320px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 9px;
+	padding: 8px 0;
+	cursor: pointer;
+	z-index: 60;
+	transition: opacity 0.2s;
+}
+.or-rail--right { right: 0; }
+.or-rail--left { left: 0; }
+.or-rail--empty { display: none; }
+.or-rail.is-open { opacity: 0.35; }
+/* 平时隐藏触发条（设置项）：鼠标靠近窗口该侧边缘（or-rail--near）或展开时浮出 */
+.or-rail.or-rail--autohide:not(.or-rail--near):not(.is-open) { opacity: 0; }
+
+.or-tick {
+	display: block;
+	width: var(--or-tick-w, 10px);
+	height: 2px;
+	border-radius: 2px;
+	background: var(--text-muted);
+	opacity: 0.4;
+	flex: none;
+	transition: width 0.25s, background 0.25s, opacity 0.25s;
+}
+.or-rail:hover .or-tick { opacity: 0.7; }
+.or-tick.is-current {
+	width: calc(var(--or-tick-w, 10px) + 12px);
+	background: var(--interactive-accent);
+	opacity: 1;
+}
+
+.or-panel {
+	position: absolute;
+	top: 50%;
+	width: var(--or-panel-width, 320px);
+	max-height: 70vh;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	padding: 0;
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 12px;
+	box-shadow: 0 6px 22px var(--background-modifier-box-shadow, rgba(0, 0, 0, 0.2));
+	opacity: 0;
+	pointer-events: none;
+	transition: transform 0.2s cubic-bezier(0.4, 0, 1, 1), opacity 0.16s ease-in;
+	z-index: 61;
+}
+.or-panel--right {
+	right: 12px;
+	transform: translateY(-50%) scale(0.55);
+	transform-origin: right center;
+}
+.or-panel--left {
+	left: 12px;
+	transform: translateY(-50%) scale(0.55);
+	transform-origin: left center;
+}
+.or-panel.is-open {
+	opacity: 1;
+	pointer-events: auto;
+	transform: translateY(-50%) scale(1);
+	/* 关键：展开时关掉 base 的 transition！否则 transition 与 animation 同时作用于
+	   transform/opacity，transition 优先级更高会先跑一段再被动画接管 → 速度突变=顿挫感。
+	   收起时才用 base transition 平滑收回。 */
+	transition: none;
+	/* 弹出动画：由远到近。缩放与透明分成两条独立连续曲线（各自单段 ease-out，无中途变速）：
+	   透明度 0.26s 先浮起（先透后实），缩放 0.36s 稍慢放大收尾（小→大），两条曲线同时起跑。 */
+	animation:
+		or-panel-in-scale 0.36s cubic-bezier(0.16, 1, 0.3, 1) both,
+		or-panel-in-fade 0.26s cubic-bezier(0.25, 0.8, 0.35, 1) both;
+}
+@keyframes or-panel-in-scale {
+	from { transform: translateY(-50%) scale(0.55); }
+	to { transform: translateY(-50%) scale(1); }
+}
+@keyframes or-panel-in-fade {
+	from { opacity: 0; }
+	to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.or-panel.is-open { animation: none; transition: none; }
+}
+
+/* ---------- 面板头部：搜索框 + 结果计数 + 折叠/样式按钮 ---------- */
+.or-panel-head {
+	display: flex;
+	align-items: center;
+	gap: 3px;
+	flex: none;
+	padding: 4px 6px 5px;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+.or-search-input {
+	flex: 1 1 auto;
+	min-width: 0;
+	height: 22px;
+	min-height: 0;
+	box-sizing: border-box;
+	padding: 1px 7px;
+	font-size: 12px;
+	line-height: 1.2;
+	color: var(--text-normal);
+	background: var(--background-modifier-form-field, var(--background-secondary));
+	/* 边框细：1px；未激活时淡化成暗色，降低视觉抢眼程度 */
+	border: 1px solid var(--background-modifier-border);
+	border-color: var(--background-modifier-border);
+	border-color: color-mix(in srgb, var(--background-modifier-border) 55%, transparent);
+	border-radius: 5px;
+	outline: none;
+	transition: border-color 0.18s, box-shadow 0.18s;
+}
+/* 激活后边框变亮（accent）+ 柔和外发光 */
+.or-search-input:focus {
+	border-color: var(--interactive-accent);
+	box-shadow: 0 0 0 2px color-mix(in srgb, var(--interactive-accent) 22%, transparent);
+}
+.or-search-count {
+	flex: none;
+	font-size: 11px;
+	color: var(--text-muted);
+	white-space: nowrap;
+}
+/* 顶部折叠/pin 按钮：按录屏 headings2.gif —— 平时中灰图标、无边框无背景；悬停出现圆形深灰高亮块 + 图标变白。
+   关键：Obsidian 主题对 button 有默认背景/hover 样式，必须用三重类提高 specificity 才能压过，
+   否则平时也会一直显示主题给的按钮背景块（截图里两个按钮都有底色就是这个原因）。 */
+.or-panel .or-panel-head .or-head-btn {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	margin: 0;
+	padding: 0;
+	color: var(--text-muted);
+	background-color: transparent;
+	border: none;
+	box-shadow: none;
+	border-radius: 6px;
+	cursor: pointer;
+	transition: color 0.15s, background-color 0.15s;
+}
+.or-panel .or-panel-head .or-head-btn:hover,
+.or-panel .or-panel-head .or-head-btn:focus-visible {
+	color: var(--text-normal);
+	background-color: var(--background-modifier-hover, var(--background-secondary));
+}
+.or-panel .or-panel-head .or-head-btn.is-active { color: var(--interactive-accent); }
+.or-panel .or-panel-head .or-head-btn svg { width: 14px; height: 14px; }
+/* 折叠箭头开关关闭时隐藏顶部折叠按钮（覆盖上面的 display:flex） */
+.or-panel .or-panel-head .or-head-btn.or-hidden { display: none; }
+
+/* ---------- 标题列表（唯一滚动区） ---------- */
+.or-panel-list {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	padding: 6px 0;
+}
+
+.or-empty {
+	padding: 18px 12px;
+	text-align: center;
+	font-size: 13px;
+	color: var(--text-muted);
+}
+
+.or-item {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 3px 12px 3px 8px;
+	margin: 0 6px;
+	border-radius: 6px;
+	cursor: pointer;
+	transition: background-color 0.15s;
+}
+.or-item:hover { background-color: var(--background-modifier-hover); }
+/* 缩进竖线（设置项）：按层级深度在缩进区画竖向引导线，像文件浏览器。
+   起点 16px 相对 padding-box（= 24px 相对行左缘），正好对齐文字缩进起点；缩进每级 14px。 */
+.or-panel.or-guides .or-item {
+	background-image: repeating-linear-gradient(to right,
+		var(--nav-indentation-guide-color, var(--background-modifier-border)) 0 1px,
+		transparent 1px 14px);
+	background-size: calc(var(--or-depth, 0) * 14px) 100%;
+	background-position: 16px 0;
+	background-repeat: no-repeat;
+}
+
+/* 标题级别标签（设置项）：行前 H1/H2…… */
+.or-level-tag {
+	flex: none;
+	min-width: 20px;
+	margin-inline-start: calc(var(--or-depth, 0) * 14px);
+	margin-inline-end: 2px;
+	color: var(--text-faint);
+	font-size: calc(var(--or-panel-font-size, 13px) * 0.84);
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+}
+
+/* 折叠箭头：lucide chevron-right SVG（参考 gogoga-outline），18×18 点击区、14×14 图标 */
+.or-fold-arrow {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	margin-inline-start: -6px;
+	border-radius: var(--radius-s, 4px);
+	color: var(--text-muted);
+	cursor: pointer;
+	user-select: none;
+	transition: color 0.18s, background 0.18s;
+}
+.or-fold-arrow svg {
+	width: 14px;
+	height: 14px;
+	stroke-width: 2.25;
+	transition: transform 0.15s ease;
+}
+/* 折叠态箭头朝右；展开态旋转 90° 朝下 */
+.or-fold-arrow.is-expanded svg { transform: rotate(90deg); }
+.or-fold-arrow:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
+.or-fold-arrow--empty { cursor: default; }
+.or-fold-arrow--empty:hover { color: var(--text-muted); background: transparent; }
+
+.or-item__text {
+	flex: 1 1 auto;
+	/* 级别标签关闭时，用变量恢复层级缩进（替代 TS 里的静态 paddingLeft 赋值） */
+	padding-left: calc(var(--or-depth, 0) * 14px);
+	font-size: var(--or-panel-font-size, 13px);
+	color: var(--text-muted);
+	/* flex item 默认 min-width:auto 不肯收缩 → 省略号失效；必须置 0 才能按面板宽度截断 */
+	min-width: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	/* 与短线同步缓动：左滑 8px = 短线变长的距离（收敛后的小幅动作） */
+	transition: color 0.2s, transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.or-item__line {
+	height: 1.5px;
+	width: 14px;
+	border-radius: 2px;
+	background: var(--text-muted);
+	opacity: 0.35;
+	flex: none;
+	transition: width 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.3s, opacity 0.3s;
+}
+
+/* 搜索命中词高亮；上级上下文行淡化 */
+.or-panel.or-level-tags .or-item__text { padding-left: 0; }
+.or-item__text mark {
+	background: transparent;
+	color: var(--interactive-accent);
+	font-weight: 600;
+}
+.or-item.is-context .or-item__text { opacity: 0.5; }
+.or-item.is-context .or-item__line { opacity: 0.15; }
+
+/* 当前正文所在标题：文字加粗；短线 30px 且发光高亮——比悬停横线(22px,无光晕)在长度和亮度上都更强 */
+.or-item.is-current .or-item__text { color: var(--text-normal); font-weight: 500; }
+.or-item.is-current .or-item__line {
+	width: 30px;
+	height: 2px;
+	background: var(--interactive-accent);
+	opacity: 1;
+	box-shadow: 0 0 6px var(--interactive-accent), 0 0 2px var(--interactive-accent);
+}
+
+/* 悬停普通标题：文字变亮 + 左滑 8px，短线变长 8px（14→22）——小幅变化，与普通项有区别即可 */
+.or-item:hover .or-item__text { color: var(--text-normal); transform: translateX(-8px); }
+.or-item:hover .or-item__line {
+	width: 22px;
+	background: var(--interactive-accent);
+	opacity: 0.9;
+}
+/* 当前标题横线(30) > 悬停横线(22)：hover 当前项时保持最长态，文字不左滑 */
+.or-item.is-current:hover .or-item__line { width: 30px; opacity: 1; }
+.or-item.is-current:hover .or-item__text { transform: none; }
+
+/* =====================================================================
+   方案2：波浪预览（gogoga 风格）
+   仅当宿主带 .or-scheme-2 生效；上方方案1（缩放展开）样式原样保留。
+   组成：高斯波浪导轨 + 波峰章节预览卡 + 停住后从导轨侧滑出的面板（导轨始终可见可刷选）
+   ===================================================================== */
+.or-host.or-scheme-2 { --or-rail-w: calc(var(--or-tick-w, 10px) + 46px); }
+
+/* ---------- 导轨 ---------- */
+.or-host.or-scheme-2 .or-rail {
+	width: var(--or-rail-w, 56px);
+	height: auto;
+	box-sizing: border-box;
+	align-items: stretch;
+	justify-content: center;
+	gap: 4px;
+	padding: 8px 6px;
+	opacity: 1;
+}
+.or-host.or-scheme-2 .or-rail.is-open { opacity: 1; }
+.or-host.or-scheme-2 .or-rail.is-dense { gap: 0; }
+/* 方案2 的触发条是缩略导轨，悬停本身不放大；透明度变化由设置项“平时隐藏导轨”控制 */
+
+.or-host.or-scheme-2 .or-rail-item {
+	flex: none;
+	display: flex;
+	align-items: center;
+	height: 8px;
+	cursor: pointer;
+}
+.or-host.or-scheme-2 .or-rail--right .or-rail-item { justify-content: flex-end; }
+.or-host.or-scheme-2 .or-rail--left .or-rail-item { justify-content: flex-start; }
+.or-host.or-scheme-2 .or-rail.is-dense .or-rail-item { height: var(--or-rail-pitch, 8px); }
+
+/* 短横：静息 12×2（长度读 --or-tick-w），波浪由 JS 写行内宽高，
+   “液体拖尾”的顺滑感来自下面这条 transition */
+.or-host.or-scheme-2 .or-tick {
+	flex: none;
+	display: block;
+	width: var(--or-tick-w, 10px);
+	height: 2px;
+	opacity: 1;
+	border-radius: 2px;
+	background: color-mix(in srgb, var(--text-faint) 75%, transparent);
+	transition: width 140ms ease-out, height 140ms ease-out, background-color 160ms ease;
+}
+.or-host.or-scheme-2 .or-rail:hover .or-tick { opacity: 1; }
+/* 当前章节（is-current 挂在 item 上）：强调色；波峰（is-crest）：正文色；两者重合仍用强调色 */
+.or-host.or-scheme-2 .or-rail-item.is-current .or-tick { background: var(--text-accent); }
+.or-host.or-scheme-2 .or-rail-item.is-crest .or-tick { background: var(--text-normal); }
+.or-host.or-scheme-2 .or-rail-item.is-current.is-crest .or-tick { background: var(--text-accent); }
+
+/* 读屏用视觉隐藏文字（不用 aria-label，避免 Obsidian 原生 tooltip 与预览卡打架） */
+.or-label {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
+}
+
+/* ---------- 章节预览卡 ---------- */
+.or-preview { display: none; }
+.or-host.or-scheme-2 .or-preview {
+	display: block;
+	position: absolute;
+	top: 0;
+	width: 300px;
+	max-width: calc(100% - 80px);
+	box-sizing: border-box;
+	padding: 12px 14px;
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 10px;
+	box-shadow: var(--shadow-l, 0 8px 24px rgba(0, 0, 0, 0.14));
+	transform: translateY(-50%);
+	opacity: 0;
+	visibility: hidden;
+	pointer-events: none;
+	z-index: 59;
+	/* top 也做过渡：波峰换行时卡片沿着导轨滑过去，而不是闪过去 */
+	transition: opacity 150ms ease, visibility 150ms, top 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.or-host.or-scheme-2 .or-preview.is-visible { opacity: 1; visibility: visible; }
+.or-host.or-scheme-2 .or-preview.or-hidden { display: none; }
+.or-preview-title {
+	margin-bottom: 5px;
+	color: var(--text-normal);
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.4;
+}
+.or-preview-body {
+	display: -webkit-box;
+	-webkit-line-clamp: 4;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	color: var(--text-muted);
+	font-size: 12.5px;
+	line-height: 1.55;
+	word-break: break-word;
+}
+
+/* ---------- 完整面板：从导轨侧滑出（不盖住导轨） ---------- */
+.or-host.or-scheme-2 .or-panel {
+	border-radius: 10px;
+	transition: opacity 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.or-host.or-scheme-2 .or-panel--right {
+	right: calc(var(--or-rail-w, 56px) + 8px);
+	--or-row-slide: -4px;
+	transform: translateY(-50%) translateX(8px);
+	transform-origin: center;
+}
+.or-host.or-scheme-2 .or-panel--left {
+	left: calc(var(--or-rail-w, 56px) + 8px);
+	--or-row-slide: 4px;
+	transform: translateY(-50%) translateX(-8px);
+	transform-origin: center;
+}
+.or-host.or-scheme-2 .or-panel.is-open {
+	opacity: 1;
+	transform: translateY(-50%) translateX(0);
+	transition: opacity 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+	/* 关键：方案2 不能用方案1 的缩放弹入 keyframes，否则会和滑入 transition 打架 */
+	animation: none;
+}
+
+/* ---------- 面板行：错落淡入 + 无右侧短线、无左滑发光 ---------- */
+.or-host.or-scheme-2 .or-panel-list {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	padding: 6px 0;
+}
+.or-host.or-scheme-2 .or-item {
+	flex: none;
+	padding: 4px 8px;
+	margin: 0 4px;
+	border-radius: 5px;
+	opacity: 0;
+	transform: translateX(var(--or-row-slide, -4px));
+	transition: opacity 160ms ease, transform 160ms ease, background-color 120ms ease, color 120ms ease;
+}
+.or-host.or-scheme-2 .or-panel.is-open .or-item {
+	opacity: 1;
+	transform: none;
+	transition-delay: var(--or-row-delay, 0ms);
+}
+.or-host.or-scheme-2 .or-item__line { display: none; }
+.or-host.or-scheme-2 .or-item__text { transition: color 120ms ease; }
+/* 顶层标题比子标题略亮一点（层级只靠缩进太弱） */
+.or-host.or-scheme-2 .or-item[data-level="0"] .or-item__text { color: var(--text-normal); }
+.or-host.or-scheme-2 .or-item:hover .or-item__text { transform: none; }
+/* 导轨刷选的焦点行：悬停底色 + 正常文字色 */
+.or-host.or-scheme-2 .or-item.is-focus { background-color: var(--background-modifier-hover); }
+.or-host.or-scheme-2 .or-item.is-focus .or-item__text { color: var(--text-normal); }
+/* 正在看的那节：强调色 + 500 字重 + 底色（与 gogoga-outline 一致） */
+.or-host.or-scheme-2 .or-item.is-current {
+	background-color: var(--nav-item-background-active, var(--background-modifier-hover));
+}
+.or-host.or-scheme-2 .or-item.is-current .or-item__text {
+	color: var(--text-accent);
+	font-weight: 500;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.or-host.or-scheme-2 .or-tick,
+	.or-host.or-scheme-2 .or-preview,
+	.or-host.or-scheme-2 .or-panel,
+	.or-host.or-scheme-2 .or-item {
+		transition: none;
+	}
+	.or-host.or-scheme-2 .or-item { transform: none; }
+}

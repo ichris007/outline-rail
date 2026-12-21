@@ -1,0 +1,19 @@
+# Changelog
+
+All notable changes to this plugin are documented here.
+
+## 0.1.0 (2026-12-21)
+
+First public release.
+
+### Added
+
+- Two visual styles, selectable in settings:
+  - **Zoom expand** — hovering the heading rail immediately expands the outline panel; the current heading's tick is highlighted.
+  - **Wave preview** — a dock-style gaussian wave follows the pointer along the rail, a section preview card shows the heading and its opening text, and holding still reveals the full outline. The rail remains visible for scrubbing; clicking a tick jumps to that heading.
+- Outline panel with heading-level indentation, search (multi-word, all terms must match, with highlighting), single-branch fold/expand and fold-all/expand-all.
+- Heading-level tags (H1–H6), indent guides, fold arrows, configurable panel heading depth, panel width, font size, tick length, maximum headings, and minimum headings (default 2).
+- Normal and Pinned display modes; the panel attaches to the active editor pane and follows split windows.
+- Optional auto-hide rail that appears when the pointer approaches the editor edge.
+- Interface language: follows the system language by default, with manual Chinese / English switching in settings.
+- Chinese and English README, MIT license, and documentation for manual installation.

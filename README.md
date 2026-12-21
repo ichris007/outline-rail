@@ -1,0 +1,68 @@
+# Outline Rail
+
+[English](./README.md) | [简体中文](./README_ZH.md)
+
+A quiet heading rail at the edge of your editor that opens into a full outline when you need it.
+
+## Features
+
+### Two visual styles
+
+- **Zoom expand** — one short tick per heading. Hover the rail and the panel zooms out instantly; the current section's tick is highlighted. Hovering a row brightens its text and grows its line.
+- **Wave preview** — a dock-style wave follows your cursor along the rail. A card previews the heading and the opening lines of that section. Hold still for a moment and the outline slides out beside the rail; keep sliding on the rail to scrub through the outline. Click a tick to jump straight to that heading.
+
+### Outline panel
+
+- Search headings (multiple words, all must match) with highlighted matches.
+- Fold and expand individual branches, or all headings at once.
+- Indentation by heading level, optional H1–H6 level tags and indent guides.
+- Click a heading to jump to it. The current section stays highlighted while you scroll or edit.
+- Two display modes: **Normal** closes the panel when the pointer leaves; **Pinned** keeps it open over the text while editing.
+- The panel attaches to the active editor pane, so it follows your split windows.
+
+### Settings
+
+Visual style, rail side, display mode, tick length, minimum number of headings, hover delay, max headings, panel heading depth, panel width, font size, level tags, indent guides, fold arrows, auto-hide rail, and interface language (follow system / Chinese / English).
+
+The interface language follows Obsidian's language by default and can be switched manually in the plugin settings.
+
+## Install
+
+### From Community plugins
+
+1. In Obsidian, open **Settings → Community plugins**.
+2. Turn off Restricted mode, select **Browse**, and search for **Outline Rail**.
+3. Select **Install**, then **Enable**.
+
+### Manual install
+
+Download `main.js`, `manifest.json`, and `styles.css` from the latest [Release](https://github.com/ichris007/outline-rail/releases) and put them in:
+
+```text
+<your vault>/.obsidian/plugins/outline-rail/
+```
+
+Then reload Obsidian and enable the plugin.
+
+## Usage
+
+- Move the pointer to the rail on the side of the editor. With **Zoom expand**, the outline opens right away; with **Wave preview**, slide along the rail to see the wave and preview card, then pause to open the outline.
+- Click a heading in the panel to jump to it. In Normal mode the panel closes after the jump; in Pinned mode it stays open.
+- Use the top-right buttons to fold/unfold all headings or switch the display mode. Use the search box to filter headings.
+
+## Privacy
+
+Everything happens locally inside Obsidian. The plugin makes no network requests, collects no data, and reads only the current note to build the outline and section previews.
+
+## Development
+
+```bash
+npm install
+npm run build
+```
+
+The build runs TypeScript checking and bundles `src/main.ts` and `src/i18n.ts` into `main.js` with esbuild.
+
+## License
+
+[MIT](./LICENSE) © iChris007 (Chris)
