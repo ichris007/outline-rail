@@ -1,3 +1,13 @@
+## 0.2.0
+
+Incremental update on top of 0.1.0. Adds section-level actions; all existing features are unchanged.
+
+- **Section actions** (right-click a heading in the outline): Copy Section, Cut Section, and Delete Section. The section range runs from the selected heading up to the next heading of the same or higher level, so nested sub-sections are included. Copy includes the heading itself.
+- Deletion goes through the editor and can be undone with Ctrl/Cmd+Z.
+- Two new settings: enable section actions (off by default) and confirm before deleting (on by default).
+
+Compare: `0.1.0...0.2.0`
+
 ## 0.1.0
 
 First release of Outline Rail.

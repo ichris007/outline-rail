@@ -2,6 +2,14 @@
 
 All notable changes to this plugin are documented here.
 
+## 0.2.0 (2026-12-22)
+
+### Added
+
+- Section-level actions: right-click a heading in the outline panel to Copy Section, Cut Section, or Delete Section. The range extends from the selected heading to the next heading of the same or higher level, including all nested sub-sections; copied content includes the heading itself.
+- Two settings: **Section actions** (off by default) and **Confirm before deleting** (on by default, shows a confirmation with the section name).
+- Deletion is performed through the editor and can be undone with Ctrl/Cmd+Z.
+
 ## 0.1.0 (2026-12-21)
 
 First public release.

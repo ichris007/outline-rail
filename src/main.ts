@@ -1,4 +1,4 @@
-import { Plugin, PluginSettingTab, Setting, MarkdownView, App, Menu, setIcon, TFile } from 'obsidian';
+import { Plugin, PluginSettingTab, Setting, MarkdownView, App, Menu, setIcon, TFile, Notice, Modal } from 'obsidian';
 import { setLang, t, type LangSetting } from './i18n';
 
 type PanelMode = 'normal' | 'pinned';
@@ -31,6 +31,10 @@ interface OutlineRailSettings {
 	foldArrows: boolean;
 	/** 平时隐藏导轨，鼠标靠近边缘才浮出 */
 	railAutoHide: boolean;
+	/** 启用章节操作：右键大纲标题复制 / 剪切 / 删除整章 */
+	sectionActions: boolean;
+	/** 删除章节前弹确认框 */
+	sectionConfirm: boolean;
 }
 
 const DEFAULT_SETTINGS: OutlineRailSettings = {
@@ -49,6 +53,8 @@ const DEFAULT_SETTINGS: OutlineRailSettings = {
 	guides: false,
 	foldArrows: true,
 	railAutoHide: false,
+	sectionActions: false,
+	sectionConfirm: true,
 };
 
 interface HeadingItem {
@@ -1113,6 +1119,13 @@ export default class OutlineRailPlugin extends Plugin {
 			else text.textContent = h.text;
 			item.createEl('span', { cls: 'or-item__line' });
 			item.addEventListener('click', () => this.jumpTo(h.line));
+			// 章节操作：右键大纲标题弹出 Copy / Cut / Delete 菜单（开关在事件时读取，切换设置无需重建列表）
+			item.addEventListener('contextmenu', (e) => {
+				if (!this.settings.sectionActions) return;
+				e.preventDefault();
+				e.stopPropagation();
+				this.openSectionMenu(e, i);
+			});
 		}
 		// 列表每次重建（折叠/搜索/改文件）后立刻恢复当前标题高亮，否则 is-current 会丢失
 		this.updateHighlight();
@@ -1154,6 +1167,111 @@ export default class OutlineRailPlugin extends Plugin {
 		editor.focus();
 		if (this.settings.visualScheme === 'v2') this.resetWave();
 		if (this.settings.panelMode === 'normal') this.closePanel();
+	}
+
+	// ---- 章节操作（Section actions）----
+
+	/** 章节边界：选中标题行 → 下一个「同级或更高级」标题之前；必须用完整缓存，不能用被 maxTicks 截断的 this.headings */
+	private sectionRange(index: number): { from: { line: number; ch: number }; to: { line: number; ch: number }; text: string } | null {
+		const h = this.headings[index];
+		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+		if (!h || !view) return null;
+		const editor = view.editor;
+		const file = this.app.workspace.getActiveFile();
+		const cache = file ? this.app.metadataCache.getFileCache(file) : null;
+		const full = cache?.headings ?? [];
+		const startLine = h.line;
+		let endLine = Number.MAX_SAFE_INTEGER;
+		for (const fh of full) {
+			const l = fh.position.start.line;
+			if (l > startLine && fh.level <= h.level) { endLine = l; break; }
+		}
+		// 用字符偏移换算位置，避开 lineCount 末尾越界；split('\n') 对 CRLF 也成立（\r 计入行长度）
+		const doc = editor.getValue();
+		const lines = doc.split('\n');
+		let fromOff = 0;
+		for (let i = 0; i < startLine && i < lines.length; i++) fromOff += (lines[i] ?? '').length + 1;
+		let toOff = doc.length;
+		if (endLine < lines.length) {
+			toOff = 0;
+			for (let i = 0; i < endLine; i++) toOff += (lines[i] ?? '').length + 1;
+		}
+		const from = editor.offsetToPos(Math.min(fromOff, doc.length));
+		const to = editor.offsetToPos(Math.min(toOff, doc.length));
+		return { from, to, text: editor.getRange(from, to) };
+	}
+
+	/** 写剪贴板：优先 navigator.clipboard，失败回退到隐藏 textarea（样式放 CSS，避免静态 style 赋值触发社区审核） */
+	private async copyText(text: string): Promise<boolean> {
+		try {
+			if (navigator.clipboard?.writeText) {
+				await navigator.clipboard.writeText(text);
+				return true;
+			}
+		} catch { /* 回退 */ }
+		try {
+			const ta = activeDocument.createElement('textarea');
+			ta.className = 'or-clipboard-helper';
+			ta.value = text;
+			activeDocument.body.appendChild(ta);
+			ta.select();
+			const ok = activeDocument.execCommand('copy');
+			ta.remove();
+			return ok;
+		} catch {
+			return false;
+		}
+	}
+
+	private async copySection(index: number): Promise<void> {
+		const r = this.sectionRange(index);
+		if (!r) return;
+		new Notice(await this.copyText(r.text) ? t('sectionCopied') : t('sectionCopyFailed'));
+	}
+
+	private async cutSection(index: number): Promise<void> {
+		const r = this.sectionRange(index);
+		if (!r) return;
+		if (!await this.copyText(r.text)) { new Notice(t('sectionCopyFailed')); return; }
+		if (this.performDelete(index)) new Notice(t('sectionCut'));
+	}
+
+	private deleteSection(index: number): void {
+		const h = this.headings[index];
+		if (!h) return;
+		const run = () => { if (this.performDelete(index)) new Notice(t('sectionDeleted')); };
+		if (this.settings.sectionConfirm) {
+			new SectionDeleteConfirmModal(this.app, h.text, run).open();
+		} else {
+			run();
+		}
+	}
+
+	/** 真正删除：行号整体前移，必须清空按 index 存的折叠集合，否则折到别的章节 */
+	private performDelete(index: number): boolean {
+		const r = this.sectionRange(index);
+		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+		if (!r || !view) return false;
+		view.editor.replaceRange('', r.from, r.to);
+		this.collapsed.clear();
+		this.currentLine = this.computeCurrentLine();
+		this.rebuild();
+		return true;
+	}
+
+	private openSectionMenu(evt: MouseEvent, index: number): void {
+		const menu = new Menu();
+		menu.addItem((item) => item.setTitle(t('menuCopySection')).setIcon('copy').onClick(() => this.copySection(index)));
+		menu.addItem((item) => item.setTitle(t('menuCutSection')).setIcon('scissors').onClick(() => this.cutSection(index)));
+		menu.addItem((item) => item.setTitle(t('menuDeleteSection')).setIcon('trash').onClick(() => this.deleteSection(index)));
+		this.menuOpen = true;
+		menu.onHide(() => window.setTimeout(() => {
+			this.menuOpen = false;
+			if (this.settings.panelMode === 'normal' && this.expandedHover() && !this.panelEl?.matches(':hover')) {
+				this.scheduleClose();
+			}
+		}, 0));
+		menu.showAtMouseEvent(evt);
 	}
 
 	private openPanel(): void {
@@ -1458,5 +1576,48 @@ class OutlineRailSettingTab extends PluginSettingTab {
 					this.plugin.rebuild();
 				});
 			});
+
+		new Setting(containerEl)
+			.setName(t('sectionActionsName'))
+			.setDesc(t('sectionActionsDesc'))
+			.addToggle((tg) => {
+				tg.setValue(this.plugin.settings.sectionActions);
+				tg.onChange(async (value) => {
+					this.plugin.settings.sectionActions = value;
+					await this.plugin.saveSettings();
+				});
+			});
+
+		new Setting(containerEl)
+			.setName(t('sectionConfirmName'))
+			.setDesc(t('sectionConfirmDesc'))
+			.addToggle((tg) => {
+				tg.setValue(this.plugin.settings.sectionConfirm);
+				tg.onChange(async (value) => {
+					this.plugin.settings.sectionConfirm = value;
+					await this.plugin.saveSettings();
+				});
+			});
+	}
+}
+
+/** 删除章节前的确认弹窗 */
+class SectionDeleteConfirmModal extends Modal {
+	constructor(app: App, private sectionName: string, private onConfirm: () => void) {
+		super(app);
+	}
+
+	onOpen(): void {
+		const { contentEl } = this;
+		contentEl.createEl('h2', { text: t('deleteConfirmTitle') });
+		contentEl.createEl('p', { text: t('deleteConfirmBody', { name: this.sectionName }) });
+		const buttons = contentEl.createDiv({ cls: 'modal-button-container' });
+		buttons.createEl('button', { text: t('cancel') }).addEventListener('click', () => this.close());
+		const del = buttons.createEl('button', { cls: 'mod-warning', text: t('deleteConfirmAction') });
+		del.addEventListener('click', () => { this.close(); this.onConfirm(); });
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
 	}
 }

@@ -74,6 +74,22 @@ const EN = {
 
 	foldArrowsName: 'Fold arrows',
 	foldArrowsDesc: 'Show a fold arrow before rows that have sub-headings in the outline panel (fold or expand individual branches).',
+
+	sectionActionsName: 'Section actions',
+	sectionActionsDesc: 'Right-click a heading in the outline to copy, cut, or delete that whole section (the heading and everything under it, up to the next same-or-higher level heading). Off by default.',
+	sectionConfirmName: 'Confirm before deleting',
+	sectionConfirmDesc: 'Ask for confirmation before deleting a section. Deletion is undoable with Ctrl/Cmd+Z.',
+	menuCopySection: 'Copy section',
+	menuCutSection: 'Cut section',
+	menuDeleteSection: 'Delete section',
+	sectionCopied: 'Section copied',
+	sectionCut: 'Section cut',
+	sectionDeleted: 'Section deleted',
+	sectionCopyFailed: 'Could not copy section to clipboard',
+	deleteConfirmTitle: 'Delete section',
+	deleteConfirmBody: 'Delete “{name}” and everything under it? This cannot be undone from the outline; use Ctrl/Cmd+Z in the editor to undo.',
+	deleteConfirmAction: 'Delete',
+	cancel: 'Cancel',
 } as const;
 
 type Key = keyof typeof EN;
@@ -145,6 +161,22 @@ const ZH: Record<Key, string> = {
 
 	foldArrowsName: '折叠箭头',
 	foldArrowsDesc: '大纲面板里有子标题的行前面显示折叠箭头（可单条折叠/展开）',
+
+	sectionActionsName: '章节操作',
+	sectionActionsDesc: '在大纲标题上右键，可复制、剪切或删除整个章节（标题及其下属全部内容，直到下一个同级或更高级标题）。默认关闭。',
+	sectionConfirmName: '删除前确认',
+	sectionConfirmDesc: '删除章节前弹出确认框。删除后可在编辑器里用 Ctrl/Cmd+Z 撤销。',
+	menuCopySection: '复制章节',
+	menuCutSection: '剪切章节',
+	menuDeleteSection: '删除章节',
+	sectionCopied: '章节已复制',
+	sectionCut: '章节已剪切',
+	sectionDeleted: '章节已删除',
+	sectionCopyFailed: '复制章节到剪贴板失败',
+	deleteConfirmTitle: '删除章节',
+	deleteConfirmBody: '删除「{name}」及其下属全部内容？删除后可在编辑器里用 Ctrl/Cmd+Z 撤销。',
+	deleteConfirmAction: '删除',
+	cancel: '取消',
 };
 
 let current: UiLang = 'en';

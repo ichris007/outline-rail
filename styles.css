@@ -476,3 +476,14 @@
 	}
 	.or-host.or-scheme-2 .or-item { transform: none; }
 }
+
+/* 章节操作：剪贴板回退用的隐藏 textarea（样式放 CSS，避免 TS 静态 style 赋值） */
+.or-clipboard-helper {
+	position: fixed;
+	top: -1000px;
+	left: -1000px;
+	width: 1px;
+	height: 1px;
+	opacity: 0;
+	pointer-events: none;
+}
