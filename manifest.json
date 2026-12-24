@@ -1,7 +1,7 @@
 {
 	"id": "outline-rail",
 	"name": "Outline Rail",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"minAppVersion": "1.4.0",
 	"description": "侧边大纲导航：悬停触发条展开大纲面板，点击标题跳转。",
 	"author": "iChris007",

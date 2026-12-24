@@ -1,3 +1,13 @@
+## 0.2.1
+
+Compatibility and stability update for Obsidian 1.16+. No new features; all existing behavior is unchanged.
+
+- **Obsidian 1.16+ Reading view**: clicking a heading now jumps to it in the preview; section actions (Copy / Cut / Delete) in Reading mode show a notice to switch to edit mode instead of failing silently; the outline refreshes when panes or the layout change.
+- **Hover reliability in multiple windows**: hover-to-expand and auto-close no longer stop responding after reloading the plugin while a settings window is focused, or when the editor is moved to a popped-out window.
+- **Copy fallback** now uses the editor's window document, so section copy works correctly when a settings window is also open.
+
+Compare: `0.2.0...0.2.1`
+
 ## 0.2.0
 
 Incremental update on top of 0.1.0. Adds section-level actions; all existing features are unchanged.

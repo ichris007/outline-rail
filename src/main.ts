@@ -118,6 +118,11 @@ export default class OutlineRailPlugin extends Plugin {
 	private foldAnchor = { x: -1, y: -1 };
 	/** 全局最近一次鼠标坐标（用于判断指针是否真的在浮层上，而不是靠不靠谱的 mouseleave） */
 	private pointer = { x: -1, y: -1 };
+	/** 宿主视图所在窗口的 document（权威来源；activeDocument 是「当前聚焦窗口」，设置窗口激活时会错位） */
+	private hostDoc: Document | null = null;
+	/** 全局鼠标监听当前绑定的 document（与宿主窗口不一致时重绑，防止 pointer 坐标失效导致 hover 误关） */
+	private boundDoc: Document | null = null;
+	private boundDocCleanup: (() => void) | null = null;
 	/** 停留延迟计时器（鼠标在触发条上停住 dwellDelay 毫秒才展开） */
 	private dwellTimer: number | null = null;
 	private dwellAnchor = { x: -1, y: -1 };
@@ -148,6 +153,7 @@ export default class OutlineRailPlugin extends Plugin {
 	}
 
 	onunload(): void {
+		this.unbindGlobalMouse();
 		this.unbindScroll();
 		this.cancelDwell();
 		this.resetWave();
@@ -299,6 +305,9 @@ export default class OutlineRailPlugin extends Plugin {
 			return;
 		}
 		const host = view.containerEl;
+		// 宿主所在窗口才是权威：设置窗口激活时 activeDocument 会指向设置窗口，
+		// 但浮层元素挂在 host 上（ownerDocument 即主窗口/弹出窗口的 document）。
+		this.hostDoc = host.ownerDocument;
 		if (this.hostEl !== host) {
 			this.hostEl?.removeClass('or-host');
 			this.hostEl?.removeClass('or-scheme-2');
@@ -462,25 +471,57 @@ export default class OutlineRailPlugin extends Plugin {
 	private registerEvents(): void {
 		this.registerEvent(this.app.workspace.on('active-leaf-change', () => this.refreshAll()));
 		this.registerEvent(this.app.workspace.on('file-open', () => this.refreshAll()));
+		this.registerEvent(this.app.workspace.on('layout-change', () => this.refreshAll()));
 		this.registerEvent(this.app.metadataCache.on('changed', (file) => {
 			if (file === this.app.workspace.getActiveFile()) {
 				this.rebuild();
 			}
 		}));
+		this.register(() => this.unbindGlobalMouse());
 		this.register(() => this.unbindScroll());
+		// 全局鼠标监听绑定到当前活动窗口；切换窗口时会重绑
+		this.ensureGlobalDocEvents();
+	}
+
+	/** 解绑全局鼠标监听 */
+	private unbindGlobalMouse(): void {
+		this.boundDocCleanup?.();
+		this.boundDocCleanup = null;
+		this.boundDoc = null;
+		this.pointer = { x: -1, y: -1 };
+	}
+
+	/**
+	 * 把全局鼠标监听绑到「宿主视图所在窗口」的 document（不是 activeDocument）。
+	 * 原因：activeDocument 是「当前聚焦窗口」，在设置窗口激活期间重载插件时会指向设置窗口，
+	 * 而浮层元素挂在主窗口的 view.containerEl 上 → 全局 mousemove/mouseleave 永远不触发，
+	 * pointer 停在 -1 → isPointerOverUi() 恒为 false → 面板 hover 后 160ms 被误关。
+	 * Obsidian 1.16 起 pop-out 窗口同样是独立 document，宿主切到弹出窗口时也要跟着重绑。
+	 */
+	private ensureGlobalDocEvents(): void {
+		const doc = this.hostDoc ?? activeDocument;
+		if (doc === this.boundDoc) return;
+		this.unbindGlobalMouse();
+		this.boundDoc = doc;
 		// 全局鼠标移动：记录指针坐标 + ① 折叠钉住的解除判定 ② 平时隐藏触发条时靠近边缘浮出
-		this.registerDomEvent(activeDocument, 'mousemove', (e) => {
+		const onMove = (e: MouseEvent) => {
 			this.pointer = { x: e.clientX, y: e.clientY };
 			this.handleFoldMove(e);
 			this.handleRailNear(e);
-		});
+		};
 		// 指针移出整个窗口时补一次关闭判定（此时不会再收到 mousemove）
-		const onDocLeave = () => {
+		const onLeave = () => {
 			this.pointer = { x: -1, y: -1 };
 			this.scheduleClose();
 		};
-		this.registerDomEvent(activeDocument.documentElement, 'mouseleave', onDocLeave);
-		this.registerDomEvent(activeDocument, 'mouseleave', onDocLeave);
+		doc.addEventListener('mousemove', onMove);
+		doc.documentElement.addEventListener('mouseleave', onLeave);
+		doc.addEventListener('mouseleave', onLeave);
+		this.boundDocCleanup = () => {
+			doc.removeEventListener('mousemove', onMove);
+			doc.documentElement.removeEventListener('mouseleave', onLeave);
+			doc.removeEventListener('mouseleave', onLeave);
+		};
 	}
 
 	/** 鼠标靠近分屏窗口边缘时显示自动隐藏的触发条 */
@@ -492,7 +533,8 @@ export default class OutlineRailPlugin extends Plugin {
 	}
 
 	private refreshAll(): void {
-		this.ensureHost();
+		this.ensureHost(); // 先定 hostDoc，再按宿主窗口绑定全局鼠标监听
+		this.ensureGlobalDocEvents();
 		this.bindScroll();
 		this.rebuild();
 	}
@@ -505,9 +547,44 @@ export default class OutlineRailPlugin extends Plugin {
 		this.scrollHandler = null;
 	}
 
+	/**
+	 * 仅返回「可编辑」的 MarkdownView。
+	 * 1.16 起 Read 成为正式独立视图（可设为新标签页默认视图），Editor API 只对 Edit/Source 有效：
+	 * 在 Reading 视图里 setCursor/scrollIntoView/replaceRange 不会写回源文件，必须先判模式。
+	 */
+	private editingView(): MarkdownView | null {
+		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+		if (!view) return null;
+		try {
+			if (typeof view.getMode === 'function' && view.getMode() === 'preview') return null;
+			if (!(view as { editor?: unknown }).editor) return null;
+		} catch {
+			return null;
+		}
+		return view;
+	}
+
+	/** Reading 视图下的降级跳转：按标题顺序找预览区 h1..h6 滚动过去，不碰 Editor API */
+	private scrollReadingHeading(line: number): boolean {
+		const idx = this.headings.findIndex((h) => h.line === line);
+		const host = this.hostEl;
+		if (idx < 0 || !host) return false;
+		try {
+			const heads = host.querySelectorAll<HTMLElement>(
+				'.markdown-preview-view h1, .markdown-preview-view h2, .markdown-preview-view h3, .markdown-preview-view h4, .markdown-preview-view h5, .markdown-preview-view h6'
+			);
+			const el = heads[idx];
+			if (!el) return false;
+			el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
 	private bindScroll(): void {
 		this.unbindScroll();
-		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+		const view = this.editingView();
 		const cm = view ? (view.editor as unknown as { cm?: { scrollDOM?: HTMLElement } }).cm : undefined;
 		if (cm?.scrollDOM) {
 			this.scrollEl = cm.scrollDOM;
@@ -536,7 +613,7 @@ export default class OutlineRailPlugin extends Plugin {
 	}
 
 	private computeCurrentLine(): number {
-		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+		const view = this.editingView();
 		if (!view) return -1;
 		const editor = view.editor;
 		const cm = (editor as unknown as {
@@ -558,11 +635,15 @@ export default class OutlineRailPlugin extends Plugin {
 				return cm.state.doc.lineAt(block.from).number - 1;
 			} catch { /* fall through */ }
 		}
-		return editor.getCursor().line;
+		try {
+			return editor.getCursor().line;
+		} catch {
+			return -1;
+		}
 	}
 
 	private currentIndex(): number {
-		if (this.headings.length === 0) return -1;
+		if (this.headings.length === 0 || this.currentLine < 0) return -1;
 		let idx = 0;
 		for (let i = 0; i < this.headings.length; i++) {
 			const h = this.headings[i];
@@ -1001,11 +1082,11 @@ export default class OutlineRailPlugin extends Plugin {
 		}
 		let pos = 0;
 		for (const [s, e] of merged) {
-			if (s > pos) host.appendChild(document.createTextNode(text.slice(pos, s)));
+			if (s > pos) host.appendChild(host.ownerDocument.createTextNode(text.slice(pos, s)));
 			host.createEl('mark', { text: text.slice(s, e) });
 			pos = e;
 		}
-		if (pos < text.length) host.appendChild(document.createTextNode(text.slice(pos)));
+		if (pos < text.length) host.appendChild(host.ownerDocument.createTextNode(text.slice(pos)));
 	}
 
 	rebuild(): void {
@@ -1158,13 +1239,16 @@ export default class OutlineRailPlugin extends Plugin {
 	}
 
 	private jumpTo(line: number): void {
-		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-		if (!view) return;
-		const editor = view.editor;
-		const pos = { line, ch: 0 };
-		editor.setCursor(pos);
-		editor.scrollIntoView({ from: pos, to: pos }, true);
-		editor.focus();
+		const view = this.editingView();
+		if (view) {
+			const editor = view.editor;
+			const pos = { line, ch: 0 };
+			editor.setCursor(pos);
+			editor.scrollIntoView({ from: pos, to: pos }, true);
+			editor.focus();
+		} else if (!this.scrollReadingHeading(line)) {
+			return;
+		}
 		if (this.settings.visualScheme === 'v2') this.resetWave();
 		if (this.settings.panelMode === 'normal') this.closePanel();
 	}
@@ -1174,7 +1258,7 @@ export default class OutlineRailPlugin extends Plugin {
 	/** 章节边界：选中标题行 → 下一个「同级或更高级」标题之前；必须用完整缓存，不能用被 maxTicks 截断的 this.headings */
 	private sectionRange(index: number): { from: { line: number; ch: number }; to: { line: number; ch: number }; text: string } | null {
 		const h = this.headings[index];
-		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+		const view = this.editingView();
 		if (!h || !view) return null;
 		const editor = view.editor;
 		const file = this.app.workspace.getActiveFile();
@@ -1210,12 +1294,14 @@ export default class OutlineRailPlugin extends Plugin {
 			}
 		} catch { /* 回退 */ }
 		try {
-			const ta = activeDocument.createElement('textarea');
+			// 用宿主窗口的 document：设置窗口激活期间 activeDocument 会错位到设置窗口
+			const doc = this.hostDoc ?? activeDocument;
+			const ta = doc.createElement('textarea');
 			ta.className = 'or-clipboard-helper';
 			ta.value = text;
-			activeDocument.body.appendChild(ta);
+			doc.body.appendChild(ta);
 			ta.select();
-			const ok = activeDocument.execCommand('copy');
+			const ok = doc.execCommand('copy');
 			ta.remove();
 			return ok;
 		} catch {
@@ -1250,7 +1336,7 @@ export default class OutlineRailPlugin extends Plugin {
 	/** 真正删除：行号整体前移，必须清空按 index 存的折叠集合，否则折到别的章节 */
 	private performDelete(index: number): boolean {
 		const r = this.sectionRange(index);
-		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+		const view = this.editingView();
 		if (!r || !view) return false;
 		view.editor.replaceRange('', r.from, r.to);
 		this.collapsed.clear();
@@ -1260,6 +1346,10 @@ export default class OutlineRailPlugin extends Plugin {
 	}
 
 	private openSectionMenu(evt: MouseEvent, index: number): void {
+		if (!this.editingView()) {
+			new Notice(t('sectionEditModeOnly'));
+			return;
+		}
 		const menu = new Menu();
 		menu.addItem((item) => item.setTitle(t('menuCopySection')).setIcon('copy').onClick(() => this.copySection(index)));
 		menu.addItem((item) => item.setTitle(t('menuCutSection')).setIcon('scissors').onClick(() => this.cutSection(index)));
@@ -1322,7 +1412,8 @@ export default class OutlineRailPlugin extends Plugin {
 	private isPointerOverUi(): boolean {
 		const { x, y } = this.pointer;
 		if (x < 0 || y < 0) return false;
-		const el = activeDocument.elementFromPoint(x, y) as HTMLElement | null;
+		const doc = this.hostDoc ?? this.boundDoc ?? activeDocument;
+		const el = doc.elementFromPoint(x, y) as HTMLElement | null;
 		if (!el) return false;
 		return !!this.panelEl?.contains(el) || !!this.railEl?.contains(el);
 	}

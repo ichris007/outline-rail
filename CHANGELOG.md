@@ -2,6 +2,13 @@
 
 All notable changes to this plugin are documented here.
 
+## 0.2.1 (2026-12-24)
+
+### Fixed
+
+- Obsidian 1.16+ compatibility: clicking a heading in the outline now works in the new standalone Reading view (jumps to the heading in the preview), section actions in Reading mode show a notice asking to switch to edit mode instead of silently failing, and the outline refreshes when panes or layout change.
+- Hover interactions no longer break when the plugin is reloaded while a settings window is focused, or when the editor is moved to a popped-out window. Global mouse tracking and hit testing now follow the document of the editor pane that hosts the rail.
+
 ## 0.2.0 (2026-12-22)
 
 ### Added

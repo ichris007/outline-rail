@@ -1,6 +1,6 @@
 {
 	"name": "outline-rail",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"description": "侧边大纲导航插件",
 	"main": "main.js",
 	"type": "module",
