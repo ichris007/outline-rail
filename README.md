@@ -79,6 +79,11 @@ The build runs TypeScript checking and bundles `src/main.ts` and `src/i18n.ts` i
 
 Thanks to [gogoga-outline](https://github.com/jackweigogoga/gogoga-outline) by jackweigogoga, and to WorkBuddy's "conversation list hover preview cards". The wave rail and the section preview card in this plugin were inspired by them — with gratitude.
 
+Feature suggestions from the Reddit community:
+
+- **u/Silver_7354** suggested the keyboard-first command (**Open outline and focus search**) and the search-box keyboard shortcuts in 0.3.0.
+- **u/ClimateWise2966** suggested the section-level actions (Copy / Cut / Delete Section) in 0.2.0.
+
 ## License
 
 [MIT](./LICENSE) © iChris007 (Chris)

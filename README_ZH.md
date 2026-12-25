@@ -79,6 +79,11 @@ npm run build
 
 本插件借鉴了 [gogoga-outline](https://github.com/jackweigogoga/gogoga-outline) 和 WorkBuddy 的「对话列表的悬停预览卡片」——导轨波浪交互与章节预览卡片的灵感来自它们，在此表示感谢！
 
+来自 Reddit 社区的功能建议：
+
+- **u/Silver_7354** 建议了 0.3.0 的全键盘导航命令「打开大纲并聚焦搜索框」及搜索框键盘快捷键。
+- **u/ClimateWise2966** 建议了 0.2.0 的章节操作（复制 / 剪切 / 删除章节）。
+
 ## 许可
 
 [MIT](./LICENSE) © iChris007 (Chris)
