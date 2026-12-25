@@ -2,6 +2,13 @@
 
 All notable changes to this plugin are documented here.
 
+## 0.3.0 (2026-12-25)
+
+### Added
+
+- **Keyboard-first outline command**: a new command, **Open outline and focus search**, can be bound to any hotkey in **Settings → Hotkeys**. It opens the outline, clears the previous query, and focuses the search box so you can jump to a heading without touching the mouse.
+- **Search box keyboard flow**: `Enter` jumps to the first matching (or ↑/↓ selected) heading, `↑` / `↓` cycle through matches with a visible focus row that scrolls into view, and `Esc` clears the query or closes the panel and returns focus to the editor.
+
 ## 0.2.1 (2026-12-24)
 
 ### Fixed

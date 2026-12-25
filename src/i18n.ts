@@ -8,6 +8,8 @@ export type LangSetting = 'auto' | 'zh' | 'en';
 export type UiLang = 'zh' | 'en';
 
 const EN = {
+	commandOpenSearch: 'Open outline and focus search',
+	noticeNoMarkdownView: 'Open a note first to use the outline',
 	searchPlaceholder: 'Search headings…',
 	searchCount: '{n} found',
 	emptyNoHeadings: 'No headings in this note',
@@ -96,6 +98,8 @@ const EN = {
 type Key = keyof typeof EN;
 
 const ZH: Record<Key, string> = {
+	commandOpenSearch: '打开大纲并聚焦搜索框',
+	noticeNoMarkdownView: '请先打开一篇笔记再使用大纲',
 	searchPlaceholder: '搜索标题…',
 	searchCount: '{n} 个',
 	emptyNoHeadings: '当前笔记没有标题',

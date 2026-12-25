@@ -193,6 +193,8 @@
 	transition: background-color 0.15s;
 }
 .or-item:hover { background-color: var(--background-modifier-hover); }
+/* 键盘流 ↑↓ 选中的行：与 hover 同底色，方案1/2 均可感知焦点 */
+.or-item.is-focus { background-color: var(--background-modifier-hover); }
 /* 缩进竖线（设置项）：按层级深度在缩进区画竖向引导线，像文件浏览器。
    起点 16px 相对 padding-box（= 24px 相对行左缘），正好对齐文字缩进起点；缩进每级 14px。 */
 .or-panel.or-guides .or-item {

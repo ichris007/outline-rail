@@ -1,3 +1,12 @@
+## 0.3.0
+
+Adds a bindable, keyboard-first way to navigate long notes. All existing features and settings are unchanged.
+
+- **New command: Open outline and focus search** — bind it in **Settings → Hotkeys**. Pressing it opens the outline, clears the previous search, and puts the cursor in the search box (even for notes with fewer headings than the `Minimum headings` threshold).
+- **Keyboard flow in the search box**: `Enter` jumps to the first matching heading (or the one selected with ↑/↓), ↑/↓ move through matches with a visible focus row, and `Esc` clears the query or closes the panel and returns focus to the editor.
+
+Compare: `0.2.1...0.3.0`
+
 ## 0.2.1
 
 Compatibility and stability update for Obsidian 1.16+. No new features; all existing behavior is unchanged.

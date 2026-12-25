@@ -111,6 +111,8 @@ export default class OutlineRailPlugin extends Plugin {
 	/** 当前搜索词（空格分词，全部命中） */
 	private query = '';
 	private searchFocused = false;
+	/** 键盘流在搜索结果中选中的标题 index（-1 = 未选，Enter 默认取第一个命中项） */
+	private keyboardHeading = -1;
 	private menuOpen = false;
 	/** 折叠/展开后钉住面板：几何收缩会把鼠标甩出面板，被动 mouseleave 不应关闭。
 	 *  只有用户真实移动鼠标超过阈值（foldAnchor → 当前坐标）才解除钉住。 */
@@ -148,6 +150,12 @@ export default class OutlineRailPlugin extends Plugin {
 		setLang(this.settings.language);
 		this.buildShell();
 		this.registerEvents();
+		// 命令 ID 不带插件 ID 前缀（Obsidian 自动加），注册后可在「设置 → 快捷键」里绑定
+		this.addCommand({
+			id: 'open-outline-search',
+			name: t('commandOpenSearch'),
+			callback: () => this.openSearchCommand(),
+		});
 		this.addSettingTab(new OutlineRailSettingTab(this.app, this));
 		this.refreshAll();
 	}
@@ -226,7 +234,11 @@ export default class OutlineRailPlugin extends Plugin {
 			e.preventDefault();
 			this.openModeMenu(e);
 		});
-		this.searchInput.addEventListener('input', () => this.setQuery(this.searchInput!.value));
+		this.searchInput.addEventListener('input', () => {
+			this.keyboardHeading = -1;
+			this.setQuery(this.searchInput!.value);
+		});
+		this.searchInput.addEventListener('keydown', (e) => this.handleSearchKeydown(e));
 		this.searchInput.addEventListener('focus', () => {
 			this.searchFocused = true;
 			this.openPanel();
@@ -1008,7 +1020,85 @@ export default class OutlineRailPlugin extends Plugin {
 		else if (r.bottom > lr.bottom) this.listEl.scrollTop += r.bottom - lr.bottom + 4;
 	}
 
-	// ---- 搜索 ----
+	// ---- 搜索与键盘流 ----
+
+	/** 命令入口：打开大纲并聚焦搜索框，配合自定义快捷键实现全程键盘跳转 */
+	private openSearchCommand(): void {
+		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+		if (!view) {
+			new Notice(t('noticeNoMarkdownView'));
+			return;
+		}
+		this.ensureHost();
+		this.rebuild();
+		this.clearSearch();
+		// 提前置位：命令面板关闭过程可能触发一次 blur，避免 160ms 后被 closeIfOutside 误关
+		this.searchFocused = true;
+		// 主动调用命令时绕过 minHeadings，避免标题少的笔记按了快捷键却没反应
+		this.openPanel(true);
+		const input = this.searchInput;
+		if (!input) return;
+		// 命令面板关闭时会把焦点还给原元素，延后一帧聚焦更稳
+		window.setTimeout(() => {
+			if (this.panelEl?.hasClass('is-open')) {
+				input.focus();
+				input.select();
+			}
+		}, 0);
+	}
+
+	/** 键盘流候选行：有搜索词时只取命中项（排除浅色上下文祖先），无词时取全部可见行 */
+	private searchHits(): number[] {
+		const { visible, matched } = this.computeRows();
+		return this.query ? visible.filter((i) => matched.has(i)) : visible;
+	}
+
+	/** 搜索框键盘流：Enter 跳首个/选中命中项，↑↓ 切换命中项，Esc 清搜索或关闭面板 */
+	private handleSearchKeydown(e: KeyboardEvent): void {
+		if (e.key === 'Enter') {
+			e.preventDefault();
+			const hits = this.searchHits();
+			if (hits.length === 0) return;
+			const target = hits.includes(this.keyboardHeading) ? this.keyboardHeading : hits[0];
+			if (target === undefined) return;
+			const h = this.headings[target];
+			if (!h) return;
+			this.clearSearch();
+			this.jumpTo(h.line);
+			return;
+		}
+		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+			e.preventDefault();
+			const hits = this.searchHits();
+			if (hits.length === 0) return;
+			const cur = hits.indexOf(this.keyboardHeading);
+			const next = e.key === 'ArrowDown'
+				? (cur < 0 ? 0 : (cur + 1) % hits.length)
+				: (cur < 0 ? hits.length - 1 : (cur - 1 + hits.length) % hits.length);
+			const picked = hits[next];
+			if (picked === undefined) return;
+			this.keyboardHeading = picked;
+			this.setFocusRow(this.keyboardHeading);
+			return;
+		}
+		if (e.key === 'Escape') {
+			e.preventDefault();
+			if (this.query) {
+				this.clearSearch();
+				return;
+			}
+			this.closePanel();
+			this.searchInput?.blur();
+			this.editingView()?.editor.focus();
+		}
+	}
+
+	private clearSearch(): void {
+		this.query = '';
+		this.keyboardHeading = -1;
+		if (this.searchInput) this.searchInput.value = '';
+		this.renderPanel();
+	}
 
 	private setQuery(value: string): void {
 		this.query = value.trim();
@@ -1364,8 +1454,8 @@ export default class OutlineRailPlugin extends Plugin {
 		menu.showAtMouseEvent(evt);
 	}
 
-	private openPanel(): void {
-		if (this.headings.length < this.settings.minHeadings) {
+	private openPanel(force = false): void {
+		if (!force && this.headings.length < this.settings.minHeadings) {
 			this.closePanel();
 			return;
 		}

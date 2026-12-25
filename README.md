@@ -24,6 +24,7 @@ A quiet heading rail at the edge of your editor that opens into a full outline w
 ### Outline panel
 
 - Search headings (multiple words, all must match) with highlighted matches.
+- **Keyboard-first navigation**: bind **Open outline and focus search** to a hotkey in **Settings → Hotkeys**. Press the hotkey, type a few letters, use ↑/↓ to pick a match, and press Enter to jump straight to that heading — no mouse needed. Esc clears the search or closes the panel.
 - Fold and expand individual branches, or all headings at once.
 - Indentation by heading level, optional H1–H6 level tags and indent guides.
 - Click a heading to jump to it. The current section stays highlighted while you scroll or edit.
@@ -59,6 +60,7 @@ Then reload Obsidian and enable the plugin.
 - Move the pointer to the rail on the side of the editor. With **Zoom expand**, the outline opens right away; with **Wave preview**, slide along the rail to see the wave and preview card, then pause to open the outline.
 - Click a heading in the panel to jump to it. In Normal mode the panel closes after the jump; in Pinned mode it stays open.
 - Use the top-right buttons to fold/unfold all headings or switch the display mode. Use the search box to filter headings.
+- For mouse-free navigation, search for **Open outline and focus search** in **Settings → Hotkeys** and assign a shortcut. Press it to open the outline with the cursor in the search box, then type, choose with ↑/↓, and press Enter. Esc clears the query or closes the panel.
 
 ## Privacy
 
